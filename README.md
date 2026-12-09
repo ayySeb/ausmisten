@@ -23,7 +23,13 @@ Voraussetzung: Spotify Premium (seit Feb. 2026 Pflicht für eigene Apps, und fü
 
 ## Tasten am PC
 
-← weg · → behalten · ↑ später · Z rückgängig · Leertaste Pause · J/L 15 s zurück/vor
+← weg · → behalten · ↑ später · P zu Playlist hinzufügen · Z rückgängig · Leertaste Pause · J/L 15 s zurück/vor
+
+## Zu eigener Playlist hinzufügen
+
+Der blaue ＋-Button öffnet deine eigenen Playlists (zuletzt benutzte oben, mit Suche). Der Song landet dort, die Karte bleibt stehen, du entscheidest danach wie gewohnt. Der Chip auf der Karte zeigt, wo er drin ist; Tippen auf den Chip nimmt ihn wieder raus.
+
+Aussehen: Aero-Stil aus grow (Himmel, Glas, Gel-Buttons), nachts automatisch dunkel.
 
 ## Was wo gespeichert ist
 

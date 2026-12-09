@@ -446,7 +446,112 @@ function cardHtml(t, cls) {
       <div class="artist">${esc(t.artists)}</div>
       <div class="sub"><span>${esc(t.album)}${t.year ? ' · ' + t.year : ''}</span>
         <span>♥ ${added}${again} · <a href="https://open.spotify.com/track/${t.id}" target="_blank" rel="noopener">öffnen</a></span></div>
+      <div class="chips">${chipsHtml(t)}</div>
     </div></div>`;
+}
+function chipsHtml(t) {
+  return (plAdds[t.id] || []).map((p) =>
+    `<button class="chip" data-pid="${esc(p.id)}" title="Wieder aus „${esc(p.name)}“ entfernen">＋ ${esc(p.name)}<b>✕</b></button>`).join('');
+}
+function renderChips() {
+  const box = $('#deck .card.top .chips');
+  if (box && current) box.innerHTML = chipsHtml(current);
+}
+
+/* ---------- Zu eigener Playlist hinzufügen ---------- */
+let plAdds = LS.get('pladds', {});      // trackId -> [{ id, name }]
+let recentPl = LS.get('recentpl', []);  // zuletzt benutzte Playlist-IDs
+let myPlaylists = null, plLoading = null;
+
+async function myId() {
+  let id = LS.get('me', null);
+  if (!id) { id = (await api('/me')).id; LS.set('me', id); }
+  return id;
+}
+function loadPlaylists(force = false) {
+  if (myPlaylists && !force) return Promise.resolve(myPlaylists);
+  plLoading ||= (async () => {
+    const me = await myId();
+    const out = [];
+    let url = API + '/me/playlists?limit=50';
+    while (url) {
+      const page = await api(url);
+      (page.items || []).forEach((p) => {
+        if (p && (p.owner?.id === me || p.collaborative)) {
+          out.push({ id: p.id, name: p.name, img: (p.images || []).slice(-1)[0]?.url || '', total: (p.tracks || p.items)?.total ?? null });
+        }
+      });
+      url = page.next;
+    }
+    myPlaylists = out;
+    return out;
+  })().finally(() => { plLoading = null; });
+  return plLoading;
+}
+function plRow(p, done) {
+  const thumb = p.img ? `style="background-image:url('${esc(p.img)}')"` : '';
+  return `<button class="pl${done ? ' done' : ''}" data-pid="${esc(p.id)}">
+    <span class="thumb" ${thumb}>${p.img ? '' : '♪'}</span>
+    <span class="name">${esc(p.name)}</span>
+    <span class="count">${done ? '✓ drin' : p.total != null ? fmt(p.total) : ''}</span></button>`;
+}
+function renderPlaylists() {
+  const list = $('#pl-list');
+  if (!myPlaylists) { list.innerHTML = '<div class="pl-empty">Lade deine Playlists …</div>'; return; }
+  const q = $('#pl-search').value.trim().toLowerCase();
+  const auff = LS.get('playlist', null)?.id;
+  const inIt = new Set((plAdds[current?.id] || []).map((p) => p.id));
+  const all = myPlaylists.filter((p) => p.id !== auff && p.name !== settings.playlist && (!q || p.name.toLowerCase().includes(q)));
+  if (!all.length) { list.innerHTML = `<div class="pl-empty">${q ? 'Keine Playlist gefunden.' : 'Keine eigenen Playlists gefunden.'}</div>`; return; }
+  let html = '';
+  if (!q) {
+    const recent = recentPl.map((id) => all.find((p) => p.id === id)).filter(Boolean).slice(0, 5);
+    if (recent.length) html += '<div class="pl-section">Zuletzt benutzt</div>' + recent.map((p) => plRow(p, inIt.has(p.id))).join('');
+    html += '<div class="pl-section">Alle Playlists</div>';
+  }
+  html += all.map((p) => plRow(p, inIt.has(p.id))).join('');
+  list.innerHTML = html;
+}
+function sheetOpen() { return document.body.classList.contains('sheet-open'); }
+async function openSheet() {
+  if (!current) return;
+  $('#sheet-title').textContent = '„' + current.name + '“ hinzufügen zu …';
+  $('#pl-search').value = '';
+  document.body.classList.add('sheet-open');
+  renderPlaylists();
+  if (matchMedia('(pointer: fine)').matches) setTimeout(() => $('#pl-search').focus(), 250);
+  try { await loadPlaylists(); renderPlaylists(); }
+  catch (e) { $('#pl-list').innerHTML = `<div class="pl-empty">Playlists laden ging nicht: ${esc(e.message)}</div>`; }
+}
+function closeSheet() { document.body.classList.remove('sheet-open'); $('#pl-search').blur(); }
+
+async function addToPlaylist(pid) {
+  const t = current, p = myPlaylists?.find((x) => x.id === pid);
+  if (!t || !p) return;
+  if ((plAdds[t.id] || []).some((x) => x.id === pid)) { toast('Ist schon in „' + p.name + '“'); return; }
+  closeSheet();
+  try {
+    await api(`/playlists/${pid}/items`, { method: 'POST', body: { uris: [t.uri] } });
+    (plAdds[t.id] ||= []).push({ id: p.id, name: p.name }); LS.set('pladds', plAdds);
+    recentPl = [pid, ...recentPl.filter((x) => x !== pid)].slice(0, 10); LS.set('recentpl', recentPl);
+    if (p.total != null) p.total++;
+    if (current === t) renderChips();
+    toast('＋ In „' + p.name + '“');
+  } catch (e) { toast('Hinzufügen ging nicht: ' + e.message, 4000); }
+}
+async function removeFromPlaylist(pid) {
+  const t = current;
+  const entry = (plAdds[t?.id] || []).find((x) => x.id === pid);
+  if (!entry) return;
+  try {
+    await api(`/playlists/${pid}/items`, { method: 'DELETE', body: { items: [{ uri: t.uri }] } });
+    plAdds[t.id] = plAdds[t.id].filter((x) => x.id !== pid);
+    if (!plAdds[t.id].length) delete plAdds[t.id];
+    LS.set('pladds', plAdds);
+    const p = myPlaylists?.find((x) => x.id === pid); if (p?.total) p.total--;
+    renderChips();
+    toast('Aus „' + entry.name + '“ entfernt');
+  } catch (e) { toast('Entfernen ging nicht: ' + e.message, 4000); }
 }
 function renderDeck() {
   const deck = $('#deck');
@@ -616,14 +721,31 @@ $('#btn-keep').onclick = () => decide('keep');
 $('#btn-drop').onclick = () => decide('drop');
 $('#btn-later').onclick = () => decide('later');
 $('#btn-undo').onclick = undo;
+$('#btn-add').onclick = openSheet;
+$('#sheet-close').onclick = closeSheet;
+$('#sheet-backdrop').onclick = closeSheet;
+$('#pl-search').oninput = renderPlaylists;
+$('#pl-search').onkeydown = (e) => {
+  if (e.key === 'Enter') { const first = $('#pl-list .pl'); if (first) addToPlaylist(first.dataset.pid); }
+  if (e.key === 'Escape') closeSheet();
+};
+$('#pl-refresh').onclick = async () => {
+  myPlaylists = null; renderPlaylists();
+  try { await loadPlaylists(true); renderPlaylists(); } catch (e) { toast(e.message); }
+};
+$('#pl-list').onclick = (e) => { const b = e.target.closest('.pl'); if (b) addToPlaylist(b.dataset.pid); };
+$('#deck').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c) removeFromPlaylist(c.dataset.pid); });
 $('#playpause').onclick = togglePause;
 $('#back15').onclick = () => seekBy(-15000);
 $('#fwd15').onclick = () => seekBy(15000);
 $('#ops-status').onclick = () => { if (opsError) { toast('Nochmal: ' + opsError.message); runOps(); } };
 
 document.addEventListener('keydown', (e) => {
-  if (!$('#screen-swipe').classList.contains('active') || e.target.matches('input,select')) return;
+  if (!$('#screen-swipe').classList.contains('active')) return;
+  if (sheetOpen()) { if (e.key === 'Escape') closeSheet(); return; }
+  if (e.target.matches('input,select')) return;
   const k = e.key;
+  if (k === 'p' || k === 'P' || k === '+') { e.preventDefault(); openSheet(); return; }
   if (k === 'ArrowRight') decide('keep');
   else if (k === 'ArrowLeft') decide('drop');
   else if (k === 'ArrowUp') decide('later');

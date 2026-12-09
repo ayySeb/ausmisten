@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Ausmisten</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧹</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- 1 · Einrichtung: Client-ID eintragen -->
+<section id="screen-setup" class="screen">
+  <div class="panel">
+    <h1>Ausmisten</h1>
+    <p class="lead">Liked Songs durchswipen: Behalten bleibt drin, Weg wandert ins Auffangbecken.</p>
+    <ol class="steps">
+      <li>Auf <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> eine App anlegen („Web API“ und „Web Playback SDK“ anhaken).</li>
+      <li>Als Redirect URI genau das hier eintragen:
+        <div class="copyrow"><code id="redirect-uri"></code><button class="ghost small" id="copy-redirect">Kopieren</button></div>
+      </li>
+      <li>Unter „User Management“ deinen eigenen Spotify-Account (E-Mail) hinzufügen.</li>
+      <li>Die Client ID hier einfügen:</li>
+    </ol>
+    <input id="client-id" placeholder="Client ID (32 Zeichen)" autocomplete="off" spellcheck="false">
+    <button class="primary" id="save-client">Weiter</button>
+  </div>
+</section>
+
+<!-- 2 · Login -->
+<section id="screen-login" class="screen">
+  <div class="panel">
+    <h1>Ausmisten</h1>
+    <p class="lead">Verbinde dein Spotify, damit die App deine Liked Songs lesen und aussortieren kann.</p>
+    <button class="primary" id="login">Mit Spotify verbinden</button>
+    <button class="link" id="reset-client">Client ID ändern</button>
+    <p class="error" id="login-error"></p>
+  </div>
+</section>
+
+<!-- 3 · Laden -->
+<section id="screen-loading" class="screen">
+  <div class="panel center">
+    <div class="spinner"></div>
+    <p id="loading-text">Lade Liked Songs …</p>
+    <div class="bar"><div id="loading-bar"></div></div>
+  </div>
+</section>
+
+<!-- 4 · Start / Einstellungen -->
+<section id="screen-home" class="screen">
+  <div class="panel">
+    <h1>Ausmisten</h1>
+    <div class="stats" id="home-stats"></div>
+
+    <div class="block" id="backup-block">
+      <h2>Sicherung</h2>
+      <p class="muted">Eine Liste aller Liked Songs, bevor sich irgendwas ändert. Einmal speichern reicht.</p>
+      <div class="row">
+        <button class="ghost" id="backup-csv">Als CSV speichern</button>
+        <button class="ghost" id="backup-json">Als JSON</button>
+      </div>
+      <p class="ok" id="backup-done"></p>
+    </div>
+
+    <div class="block">
+      <h2>Abspielen auf</h2>
+      <div class="row">
+        <select id="device-select"></select>
+        <button class="ghost small" id="device-refresh" title="Geräte neu laden">↻</button>
+      </div>
+      <p class="muted small">Am Handy: Spotify-App kurz öffnen, dann ↻. Am PC geht auch „Dieser Browser“.</p>
+    </div>
+
+    <div class="block">
+      <h2>Einstellungen</h2>
+      <label class="field">Reihenfolge
+        <select id="set-order">
+          <option value="random">Zufällig</option>
+          <option value="oldest">Älteste Likes zuerst</option>
+          <option value="newest">Neueste Likes zuerst</option>
+          <option value="artist">Nach Künstler</option>
+        </select>
+      </label>
+      <label class="field">Startstelle im Song
+        <select id="set-start">
+          <option value="middle">Mitte (meist Refrain)</option>
+          <option value="start">Anfang</option>
+        </select>
+      </label>
+      <label class="field">Name der Auffang-Playlist
+        <input id="set-playlist">
+      </label>
+    </div>
+
+    <button class="primary big" id="go">Los geht's</button>
+    <div class="row spread">
+      <button class="link" id="reload-lib">Liked Songs neu laden</button>
+      <button class="link" id="logout">Abmelden</button>
+    </div>
+  </div>
+</section>
+
+<!-- 5 · Swipen -->
+<section id="screen-swipe" class="screen">
+  <header class="top">
+    <button class="icon" id="menu" title="Menü">☰</button>
+    <div class="progress-text" id="swipe-stats"></div>
+    <div class="ops" id="ops-status"></div>
+  </header>
+
+  <div class="deck" id="deck"></div>
+
+  <div class="player">
+    <div class="seek"><div id="seek-bar"></div></div>
+    <div class="player-row">
+      <button class="icon" id="back15" title="15 s zurück (J)">−15</button>
+      <button class="icon" id="playpause" title="Pause (Leertaste)">⏸</button>
+      <button class="icon" id="fwd15" title="15 s vor (L)">+15</button>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="act drop" id="btn-drop" title="Weg (←)"><span>✕</span><small>Weg</small></button>
+    <button class="act undo" id="btn-undo" title="Rückgängig (Z)"><span>↺</span></button>
+    <button class="act later" id="btn-later" title="Später (↑)"><span>↑</span><small>Später</small></button>
+    <button class="act keep" id="btn-keep" title="Behalten (→)"><span>♥</span><small>Behalten</small></button>
+  </div>
+</section>
+
+<!-- 6 · Fertig -->
+<section id="screen-done" class="screen">
+  <div class="panel center">
+    <div class="huge">🎉</div>
+    <h1>Alles durch!</h1>
+    <div class="stats" id="done-stats"></div>
+    <button class="ghost" id="done-home">Zurück</button>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

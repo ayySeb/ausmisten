@@ -74,7 +74,9 @@ function toast(msg, ms = 2600) {
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /* ---------- Login (PKCE) ---------- */
-const clientId = () => LS.get('client', '');
+// Client ID der Spotify-App „Swipify“ (öffentlich, kein Geheimnis; das Secret wird bei PKCE nicht gebraucht)
+const DEFAULT_CLIENT = '9619fbba39dc42f182d8d0a3f5f8b6fc';
+const clientId = () => LS.get('client', '') || DEFAULT_CLIENT;
 
 function randHex(bytes) {
   const a = new Uint8Array(bytes); crypto.getRandomValues(a);
